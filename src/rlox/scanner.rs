@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 use crate::rlox::token;
 
 use super::token::{Literal, Token, TokenType};
@@ -37,7 +39,7 @@ impl Scanner {
     }
 
     fn is_at_end(&self) -> bool {
-        return self.current >= (self.source.len());
+        self.current >= (self.source.len())
     }
 
     fn scan_token(&mut self) {
@@ -55,7 +57,7 @@ impl Scanner {
             ';' => self.add_token(TokenType::Semicolon),
             '*' => self.add_token(TokenType::Star),
             '!' => {
-                let token_type = if (self.match_next('=')) {
+                let token_type = if self.match_next('=') {
                     TokenType::BangEqual
                 } else {
                     TokenType::Bang
@@ -64,7 +66,7 @@ impl Scanner {
                 self.add_token(token_type);
             }
             '=' => {
-                let token_type = if (self.match_next('=')) {
+                let token_type = if self.match_next('=') {
                     TokenType::EqualEqual
                 } else {
                     TokenType::Equal
@@ -73,7 +75,7 @@ impl Scanner {
                 self.add_token(token_type);
             }
             '<' => {
-                let token_type = if (self.match_next('=')) {
+                let token_type = if self.match_next('=') {
                     TokenType::LessEqual
                 } else {
                     TokenType::Less
@@ -82,7 +84,7 @@ impl Scanner {
                 self.add_token(token_type);
             }
             '>' => {
-                let token_type = if (self.match_next('=')) {
+                let token_type = if self.match_next('=') {
                     TokenType::GreaterEqual
                 } else {
                     TokenType::Greater
@@ -92,7 +94,7 @@ impl Scanner {
             }
             '/' => {
                 if self.match_next('/') {
-                    while (self.peek() != '\n' && self.is_at_end() != true) {
+                    while self.peek() != '\n' && !self.is_at_end() {
                         self.advance();
                     }
                 } else {
@@ -103,9 +105,86 @@ impl Scanner {
             '\n' => {
                 self.line += 1;
             }
+            '"' => {
+                self.string();
+            }
 
-            _ => panic!("Unexpected token: {c} at line"),
+            'o' => {
+                if self.peek() == 'r' {
+                    self.add_token(TokenType::Or);
+                }
+            }
+            _ => {
+                if self.is_digit(c) {
+                    self.number();
+                } else if self.is_alpha(c) {
+                    self.identifier();
+                } else {
+                    panic!("Uknown Identifier");
+                }
+            }
         }
+    }
+
+    fn string(&mut self) {
+        while (self.peek() != '"' && !self.is_at_end()) {
+            if (self.peek() == '\n') {
+                self.line += 1;
+            }
+
+            self.advance();
+        }
+
+        if (self.is_at_end()) {
+            panic!("Unterminated string");
+            return;
+        }
+
+        self.advance();
+
+        let value = self.source.get(self.start + 1..self.current - 1).unwrap();
+
+        self.add_token_with_literal(TokenType::String, Literal::String(value.to_string()));
+    }
+
+    fn number(&mut self) {
+        let peek = self.peek();
+        let peek_next = self.peek_next();
+        while (self.is_digit(peek)) {
+            self.advance();
+        }
+
+        if (peek == '.' && self.is_digit(peek_next)) {
+            // consume the .
+            self.advance();
+
+            // continue consuming the decimal part
+            while (self.is_digit(peek)) {
+                self.advance();
+            }
+        }
+
+        let parsed: f64 = self
+            .source
+            .get(self.start..self.current)
+            .unwrap()
+            .parse()
+            .unwrap();
+
+        self.add_token_with_literal(TokenType::Number, Literal::Number(parsed));
+    }
+
+    fn identifier(&mut self) {
+        let peek = self.peek();
+        if self.is_alphanumeric(peek) {
+            self.advance();
+        }
+
+        let text = self.source.get(self.start..self.current).unwrap();
+
+        let token_type = Self::lookup_keyword(text);
+
+        self.add_token(token_type);
     }
 
     fn advance(&mut self) -> char {
@@ -149,9 +228,44 @@ impl Scanner {
         }
     }
     fn peek(&mut self) -> char {
-        if self.is_at_end() {
-            return '\0';
-        }
         self.source.chars().nth(self.current).unwrap_or('\0')
+    }
+
+    fn peek_next(&mut self) -> char {
+        self.source.chars().nth(self.current + 1).unwrap_or('\0')
+    }
+
+    fn is_digit(&mut self, c: char) -> bool {
+        return c > '0' && c < '9';
+    }
+
+    fn is_alpha(&mut self, c: char) -> bool {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c == '_');
+    }
+
+    fn is_alphanumeric(&mut self, c: char) -> bool {
+        self.is_digit(c) || self.is_alpha(c)
+    }
+
+    fn lookup_keyword(identifier: &str) -> TokenType {
+        match identifier {
+            "and" => TokenType::And,
+            "class" => TokenType::Class,
+            "else" => TokenType::Else,
+            "false" => TokenType::False,
+            "for" => TokenType::For,
+            "fun" => TokenType::Fun,
+            "if" => TokenType::If,
+            "nil" => TokenType::Nil,
+            "or" => TokenType::Or,
+            "print" => TokenType::Print,
+            "return" => TokenType::Return,
+            "super" => TokenType::Super,
+            "this" => TokenType::This,
+            "true" => TokenType::True,
+            "var" => TokenType::Var,
+            "while" => TokenType::While,
+            _ => TokenType::Identifier,
+        }
     }
 }
